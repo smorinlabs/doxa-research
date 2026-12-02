@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from typing import TYPE_CHECKING
 
 import httpx2
 from openai import APIConnectionError, APITimeoutError, AsyncOpenAI
@@ -27,6 +28,9 @@ from doxa_research.commands import show_status
 from doxa_research.config import BUILTIN_MODES, ConfigManager, get_config
 from doxa_research.models import InputMode, InteractiveInitialSettings
 from doxa_research.run import run_research
+
+if TYPE_CHECKING:
+    from openai.types.chat import ChatCompletionMessageParam
 
 console = Console()
 
@@ -894,7 +898,7 @@ class InteractiveSession:
             before_sleep=lambda retry_state: self._log_retry_attempt(retry_state),
         )
         async def make_clarification_request():
-            messages = []
+            messages: list[ChatCompletionMessageParam] = []
             if system_prompt:
                 messages.append({"role": "system", "content": system_prompt})
             messages.append({"role": "user", "content": query})

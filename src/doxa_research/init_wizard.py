@@ -137,7 +137,7 @@ def prompt_providers(*, prompt_fn: PromptFn) -> list[ProviderName]:
     if not picks or "skip all" in picks:
         return []
     # pick_many returns list[str]; narrow to ProviderName
-    return [p for p in picks if p in PROVIDER_OPTIONS]  # type: ignore[misc]  # ty: ignore[invalid-return-type]
+    return [p for p in picks if p in PROVIDER_OPTIONS]
 
 
 def _last4(value: str) -> str:

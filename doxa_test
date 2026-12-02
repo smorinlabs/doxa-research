@@ -38,7 +38,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -59,7 +59,7 @@ try:
     PEXPECT_AVAILABLE = True
 except ImportError:
     PEXPECT_AVAILABLE = False
-    pexpect = None  # ty: ignore[invalid-assignment]
+    pexpect = None
 
 # Initialize console for output
 console = Console()
@@ -190,7 +190,7 @@ def shared_uv_cache_dir() -> str:
 @contextmanager
 def local_openai_error_server(
     error: dict[str, str],
-) -> Iterator[tuple[str, list[str]]]:
+) -> Generator[tuple[str, list[str]], None, None]:
     """Serve a scoped SDK authentication response for the real CLI subprocess."""
     requests: list[str] = []
     payload = json.dumps({"error": error}).encode()
@@ -896,6 +896,17 @@ class InteractiveTestRunner:
 
     def run_interactive_test(self, test_case: TestCase) -> TestResult:
         """Execute an interactive test using pexpect"""
+        if pexpect is None:
+            return TestResult(
+                test_id=test_case.test_id,
+                passed=True,
+                duration=0,
+                stdout="",
+                stderr="Skipped: pexpect not available for interactive tests",
+                exit_code=0,
+                skipped=True,
+            )
+
         start_time = time.time()
 
         # Set up environment
@@ -3243,7 +3254,10 @@ all_tests = [
             # Send Ctrl+C
             (None, Keys.CTRL_C),
             # Should see cancellation or process termination
-            (["cancelled", "aborted", "exit", pexpect.EOF], None),
+            (
+                ["cancelled", "aborted", "exit", *([pexpect.EOF] if pexpect is not None else [])],
+                None,
+            ),
         ],
         provider="mock",
         expected_exit_code=0,
@@ -3432,7 +3446,10 @@ all_tests = [
             ("Edit Mode", None),
             # Cancel cleanly without mutating the existing prompt buffer
             (None, Keys.CTRL_C),
-            (["cancelled", "aborted", "exit", pexpect.EOF], None),
+            (
+                ["cancelled", "aborted", "exit", *([pexpect.EOF] if pexpect is not None else [])],
+                None,
+            ),
         ],
         provider="mock",
         expected_exit_code=0,

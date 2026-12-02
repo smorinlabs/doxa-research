@@ -83,10 +83,12 @@ try-import + duck-type fallback predicate at module top:
 ```python
 try:
     from google.genai._gaos.lib.compat_errors import GeminiNextGenAPIClientError as _IExc
+
     _HAS_IEXC = True
 except ImportError:
     _HAS_IEXC = False
     _IExc = None
+
 
 def _is_interactions_error(exc):
     if _HAS_IEXC and isinstance(exc, _IExc):

@@ -704,7 +704,7 @@ def test_agent_cancel_terminal_failure_reaches_cli_with_upstream_detail(
 def test_agent_final_answer_discards_old_annotations_but_preserves_search_results(
     search_position, searched_earlier_url
 ) -> None:
-    def message(text, urls, **extra):
+    def message(text: str, urls: list[str], **extra: Any) -> dict[str, Any]:
         return {
             "type": "message",
             "id": "msg",
@@ -727,7 +727,7 @@ def test_agent_final_answer_discards_old_annotations_but_preserves_search_result
     final_url = "https://example.org/final"
     final_detail_url = "https://example.org/detail"
     searched_url = "https://example.org/independent-search"
-    output = [
+    output: list[dict[str, Any]] = [
         message("Superseded answer", [earlier_url]),
         message("Final answer.", [final_url]),
     ]
