@@ -15,6 +15,7 @@ def test_some_async_path(self, monkeypatch):
         # ... async test body ...
         result = await provider._deep_research_submit("prompt", "mode", None, False)
         assert result.startswith("interactions/")
+
     asyncio.run(_run())
 ```
 

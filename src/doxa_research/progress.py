@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import IO, TYPE_CHECKING, Any
 
@@ -54,7 +54,7 @@ def run_with_spinner(
     expected_minutes: int = 20,
     *,
     console: Console | None = None,
-) -> Iterator[None]:
+) -> Generator[None, None, None]:
     """Display a ThothSpinner while the wrapped block runs.
 
     Caller pre-decides via should_show_spinner(); this context manager assumes

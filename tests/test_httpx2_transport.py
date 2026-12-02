@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import httpx
@@ -167,12 +168,15 @@ def test_interactive_clarification_retries_sdk_translated_timeout(
 
     monkeypatch.setattr(interactive, "AsyncOpenAI", Client)
     session = object.__new__(interactive.InteractiveSession)
-    session.config = SimpleNamespace(
-        data={"clarification": {"interactive": {"retry_attempts": 2, "retry_delay": 0.0}}}
+    session.config = cast(
+        Any,
+        SimpleNamespace(
+            data={"clarification": {"interactive": {"retry_attempts": 2, "retry_delay": 0.0}}}
+        ),
     )
     session.cli_api_keys = {"openai": "sk-placeholder"}
     session.clarification_session = interactive.ClarificationSession()
-    session._log_retry_attempt = lambda _: None
+    session._log_retry_attempt = lambda retry_state: None
     result = asyncio.run(session._get_clarification_suggestions("query"))
     assert "clarified" in result
     assert create.await_count == 2
@@ -204,12 +208,15 @@ def test_clarification_real_sdk_limits_transport_attempts_and_closes_clients(
 
     monkeypatch.setattr(interactive, "AsyncOpenAI", make_sdk)
     session = object.__new__(interactive.InteractiveSession)
-    session.config = SimpleNamespace(
-        data={"clarification": {"interactive": {"retry_attempts": 2, "retry_delay": 0.0}}}
+    session.config = cast(
+        Any,
+        SimpleNamespace(
+            data={"clarification": {"interactive": {"retry_attempts": 2, "retry_delay": 0.0}}}
+        ),
     )
     session.cli_api_keys = {"openai": "sk-placeholder"}
     session.clarification_session = interactive.ClarificationSession()
-    session._log_retry_attempt = lambda _: None
+    session._log_retry_attempt = lambda retry_state: None
     with pytest.raises(Exception, match="Failed to get clarification after 2 attempts"):
         asyncio.run(session._get_clarification_suggestions("query"))
     assert len(requests) == 2

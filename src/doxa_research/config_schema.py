@@ -41,7 +41,7 @@ def StarterField(default: Any = ..., *, default_factory: Any = None, **kwargs: A
     """
     if default_factory is not None:
         return Field(default_factory=default_factory, **kwargs)
-    extra = {"in_starter": True}
+    extra: dict[str, Any] = {"in_starter": True}
     return Field(default, json_schema_extra=extra, **kwargs)
 
 
