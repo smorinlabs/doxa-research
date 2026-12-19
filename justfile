@@ -57,7 +57,7 @@ format:
 # Check formatting of src/doxa_research/ without modifying files
 [group: 'quality']
 format-check:
-    uv run ruff format --check src/doxa_research/
+    uv run --locked ruff format --check src/doxa_research/
 
 # Lint src/doxa_research/ package
 [group: 'quality']
@@ -67,7 +67,7 @@ lint:
 # Lint src/doxa_research/ package without autofix
 [group: 'quality']
 lint-check:
-    uv run ruff check src/doxa_research/
+    uv run --locked ruff check src/doxa_research/
 
 # Type check src/doxa_research/ package
 [group: 'quality']
@@ -243,7 +243,6 @@ test-mock:
 ci-local *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    export UV_LOCKED=1
     dry_run=0
     for arg in "$@"; do
         case "$arg" in
