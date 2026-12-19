@@ -2,6 +2,13 @@
 
 All notable changes to Doxa Research are documented here.
 
+## [3.3.2](https://github.com/smorinlabs/doxa-research/compare/v3.3.1...v3.3.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ci:** use --locked on check recipes ([da2f81f](https://github.com/smorinlabs/doxa-research/commit/da2f81f214205ca720031f9222d657aa82424f8f))
+
 ## [3.3.1](https://github.com/smorinlabs/doxa-research/compare/v3.3.0...v3.3.1) (2026-11-24)
 
 
