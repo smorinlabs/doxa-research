@@ -45,19 +45,29 @@ clean:
 
 # ─── Quality ──────────────────────────────────────────────────────────
 
-# Run all checks (format, lint, typecheck, security, test)
+# Run all read-only quality checks (format-check, lint-check, typecheck, security, test)
 [group: 'quality']
-all: format lint typecheck security test
+all: format-check lint-check typecheck security test
 
 # Format src/doxa_research/ package
 [group: 'quality']
 format:
     uv run ruff format src/doxa_research/
 
+# Check formatting of src/doxa_research/ without modifying files
+[group: 'quality']
+format-check:
+    uv run ruff format --check src/doxa_research/
+
 # Lint src/doxa_research/ package
 [group: 'quality']
 lint:
     uv run ruff check src/doxa_research/ --fix
+
+# Lint src/doxa_research/ package without autofix
+[group: 'quality']
+lint-check:
+    uv run ruff check src/doxa_research/
 
 # Type check src/doxa_research/ package
 [group: 'quality']
@@ -68,6 +78,103 @@ typecheck:
 [group: 'quality']
 security:
     uvx bandit -r src/ -ll
+
+# Run bandit security linter (CI parity alias for security)
+[group: 'quality']
+bandit: security
+
+# Lint YAML files with yamllint
+[group: 'quality']
+yamllint:
+    uvx yamllint -c .yamllint .
+
+# Check spelling across the repository
+[group: 'quality']
+codespell:
+    uvx codespell .
+
+# Check .editorconfig compliance
+[group: 'quality']
+ec:
+    uvx --from 'editorconfig-checker==3.6.1' ec
+
+# Fail if any tracked file exceeds 500 KB
+[group: 'quality']
+check-large-files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    max_kb=500
+    failed=0
+    while IFS= read -r -d '' f; do
+        if [ -f "$f" ]; then
+            size=$(wc -c < "$f" | tr -d ' ')
+            if [ "$size" -gt $((max_kb * 1024)) ]; then
+                echo "ERROR: $f is too large ($(( size / 1024 )) KB > ${max_kb} KB)" >&2
+                failed=1
+            fi
+        fi
+    done < <(git ls-files -z)
+    exit "$failed"
+
+# Lint GitHub Actions workflows with actionlint
+[group: 'quality']
+check-workflows:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v actionlint >/dev/null 2>&1 || {
+        echo "Missing prerequisite 'actionlint'. Install via: brew install actionlint" >&2
+        exit 1
+    }
+    actionlint
+
+# Scan commits ahead of origin/main for secrets using trufflehog
+[group: 'quality']
+check-secrets:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v trufflehog >/dev/null 2>&1 || {
+        echo "Missing prerequisite 'trufflehog'. Install via: brew install trufflehog" >&2
+        exit 1
+    }
+    if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+        echo "[check-secrets] SKIP: origin/main ref not present"
+        exit 0
+    fi
+    if ! ahead=$(git rev-list --count "origin/main..HEAD" 2>&1); then
+        echo "[check-secrets] FAIL: cannot count commits ahead of origin/main: ${ahead}" >&2
+        exit 1
+    fi
+    if [ "$ahead" -eq 0 ]; then
+        echo "[check-secrets] SKIP: no commits ahead of origin/main"
+        exit 0
+    fi
+    trufflehog git file://. --since-commit origin/main --branch HEAD --results=verified,unknown --fail
+
+# Lint commit messages ahead of origin/main with commitlint
+[group: 'quality']
+verify-commits:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+        echo "[verify-commits] SKIP: origin/main ref not present"
+        exit 0
+    fi
+    if ! ahead=$(git rev-list --count "origin/main..HEAD" 2>&1); then
+        echo "[verify-commits] FAIL: cannot count commits ahead of origin/main: ${ahead}" >&2
+        exit 1
+    fi
+    if [ "$ahead" -eq 0 ]; then
+        echo "[verify-commits] SKIP: no commits ahead of origin/main"
+        exit 0
+    fi
+    if command -v bunx >/dev/null 2>&1; then
+        bunx @commitlint/cli@21.0.2 --from origin/main --to HEAD --config commitlint.config.mjs
+    elif command -v npx >/dev/null 2>&1; then
+        npx --yes @commitlint/cli@21.0.2 --from origin/main --to HEAD --config commitlint.config.mjs
+    else
+        echo "Missing prerequisite 'bunx' or 'npx' (for commitlint). Install bun via: brew install oven-sh/bun/bun" >&2
+        exit 1
+    fi
 
 # Auto-fix and format src/doxa_research/
 [group: 'quality']
@@ -119,6 +226,64 @@ fix-all: fix test-fix
 test:
     uv run pytest tests/ -n auto -v
     ./doxa_test -r
+
+# Run pytest suite in parallel (CI parity)
+[group: 'testing']
+test-pytest:
+    uv run --frozen pytest -n auto -q
+
+# Run doxa_test mock integration suite in parallel (CI parity)
+[group: 'testing']
+test-mock:
+    MOCK_API_KEY="${MOCK_API_KEY:-ci-test-key}" ./doxa_test -r --provider mock --skip-interactive -j auto
+
+# Run local CI parity checks for the current OS (override via LOCAL_CI_OS_OVERRIDE=Linux|Darwin; pass --dry-run to preview)
+[group: 'workflow']
+[positional-arguments]
+ci-local *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export UV_LOCKED=1
+    dry_run=0
+    for arg in "$@"; do
+        case "$arg" in
+            --dry-run) dry_run=1 ;;
+            *) echo "Unknown option for ci-local: $arg (supported: --dry-run)" >&2; exit 2 ;;
+        esac
+    done
+    raw_os="${LOCAL_CI_OS_OVERRIDE:-$(uname -s)}"
+    case "$raw_os" in
+        Darwin|darwin|macOS|macos) target_os="macos" ;;
+        Linux|linux)               target_os="linux" ;;
+        *) echo "Unsupported OS for ci-local: ${raw_os}" >&2; exit 1 ;;
+    esac
+    echo "[ci-local] target_os=${target_os} (portable suite)"
+    if [ "$dry_run" -eq 0 ]; then
+        command -v uv >/dev/null 2>&1 || { echo "Missing prerequisite 'uv'. Install via: brew install uv" >&2; exit 1; }
+        command -v actionlint >/dev/null 2>&1 || { echo "Missing prerequisite 'actionlint'. Install via: brew install actionlint" >&2; exit 1; }
+        command -v trufflehog >/dev/null 2>&1 || { echo "Missing prerequisite 'trufflehog'. Install via: brew install trufflehog" >&2; exit 1; }
+    fi
+    steps=(
+        format-check
+        lint-check
+        typecheck
+        yamllint
+        codespell
+        bandit
+        ec
+        check-large-files
+        check-workflows
+        check-secrets
+        verify-commits
+        test-pytest
+        test-mock
+    )
+    for step in "${steps[@]}"; do
+        echo "[ci-local] -> just ${step}"
+        if [ "$dry_run" -eq 0 ]; then
+            just "$step"
+        fi
+    done
 
 # Run pytest suite serially (for debugging xdist flakiness)
 [group: 'testing']

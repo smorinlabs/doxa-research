@@ -27,10 +27,11 @@ jobs:
         with:
           python-version: "3.11"
           enable-cache: true
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - name: ruff format check
-        run: uv run ruff format --check src/doxa_research/
+        run: just format-check
       - name: ruff lint
-        run: uv run ruff check src/doxa_research/
+        run: just lint-check
 
   typecheck:
     name: Typecheck
@@ -41,8 +42,9 @@ jobs:
         with:
           python-version: "3.11"
           enable-cache: true
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - name: ty check
-        run: uv run ty check src/doxa_research/
+        run: just typecheck
 
   hygiene:
     name: Hygiene (yamllint, codespell, bandit, files)
@@ -52,30 +54,19 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.1
         with:
           enable-cache: true
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - name: yamllint
-        run: uvx yamllint -c .yamllint .
+        run: just yamllint
       - name: codespell
         # Config (skip + ignore-words-list) lives in pyproject.toml under
         # [tool.codespell] — shared with lefthook so they can't drift.
-        run: uvx codespell .
+        run: just codespell
       - name: bandit
-        run: uvx bandit -r src/ -ll
+        run: just bandit
       - name: editorconfig-checker
-        run: uvx --from 'editorconfig-checker==3.6.1' ec
+        run: just ec
       - name: Check for large files
-        run: |
-          max_kb=500
-          failed=0
-          while IFS= read -r -d '' f; do
-            if [ -f "$f" ]; then
-              size=$(wc -c < "$f" | tr -d ' ')
-              if [ "$size" -gt $((max_kb * 1024)) ]; then
-                echo "::error file=$f::File is too large ($(( size / 1024 )) KB > ${max_kb} KB)"
-                failed=1
-              fi
-            fi
-          done < <(git ls-files -z)
-          exit $failed
+        run: just check-large-files
 
   actionlint:
     name: Actionlint
@@ -116,9 +107,9 @@ jobs:
           enable-cache: true
       # tests/test_build_tooling.py runs `just --dry-run` to pin the
       # justfile's recipes; ubuntu-latest does not ship `just`.
-      - uses: extractions/setup-just@v4
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - name: Run pytest
-        run: uv run --frozen pytest -n auto -q
+        run: just test-pytest
 
   test:
     name: Test (Python ${{ matrix.python-version }} on ${{ matrix.os }})
@@ -146,6 +137,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       # Pre-sync once, serially: ./doxa is a shim over `uv run`, and
       # doxa_test -j auto spawns it concurrently. Concurrent `uv run` on a
       # cold .venv races the initial sync, so losers exec a half-built venv
@@ -156,4 +148,4 @@ jobs:
       - name: Run tests (mock provider only)
         env:
           MOCK_API_KEY: ci-test-key
-        run: ./doxa_test -r --provider mock --skip-interactive -j auto
+        run: just test-mock
