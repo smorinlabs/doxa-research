@@ -406,7 +406,9 @@ class GeminiProvider(ResearchProvider):
         from google.genai import types
 
         client_kwargs: dict[str, Any] = {"api_key": api_key}
-        http_options: dict[str, Any] = {}
+        # google-genai 3 defaults to v1. Google documents Deep Research on v1beta,
+        # and v1 lacks some preview models and the `-latest` aliases.
+        http_options: dict[str, Any] = {"api_version": "v1beta"}
         timeout = (self.config or {}).get("timeout")
         if timeout is not None:
             http_options["timeout"] = int(float(timeout) * 1000)
@@ -419,8 +421,7 @@ class GeminiProvider(ResearchProvider):
             http_options["httpx_async_client"] = httpx2.AsyncClient(  # nosec B113 — SDK default
                 follow_redirects=True, timeout=None
             )
-        if http_options:
-            client_kwargs["http_options"] = types.HttpOptions(**http_options)
+        client_kwargs["http_options"] = types.HttpOptions(**http_options)
         self.client = genai.Client(**client_kwargs)
 
     def is_implemented(self) -> bool:

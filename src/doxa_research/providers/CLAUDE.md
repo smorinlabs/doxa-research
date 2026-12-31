@@ -194,7 +194,7 @@ non-obvious quirks.
 
 | Topic | Notes |
 |---|---|
-| **SDK package** | `google-genai>=3.0.0,<4` (3.x required: the SDK moved from HTTPX to HTTPX2, and `gemini.py` matches HTTPX2 errors). Auth-key URL: `https://aistudio.google.com/app/apikey`. Tier: paid Tier 1+ required for Deep Research. |
+| **SDK package** | `google-genai>=3.0.0,<4` (3.x required: the SDK moved from HTTPX to HTTPX2, and `gemini.py` matches HTTPX2 errors). The client sets `api_version="v1beta"` because 3.x defaults to `v1`, and Google documents Deep Research on `v1beta`. Auth-key URL: `https://aistudio.google.com/app/apikey`. Tier: paid Tier 1+ required for Deep Research. |
 | **Immediate path** | `client.aio.models.generate_content[_stream](model=..., contents=..., config=...)`. P24's territory. |
 | **Background path (Deep Research)** | `client.aio.interactions.create(agent=..., input=..., background=True, store=True)`. P28's territory. ASYNC-ONLY surface (no sync equivalent). |
 | **Hybrid class** | `GeminiProvider` routes between immediate and DR based on `is_background_model(self.model)`. See "Hybrid routing" section above. |
