@@ -2,6 +2,26 @@
 
 All notable changes to Doxa Research are documented here.
 
+## [3.4.0](https://github.com/smorinlabs/doxa-research/compare/v3.3.1...v3.4.0) (2026-12-31)
+
+
+### Features
+
+* add execution.submit_once to never resend a paid request ([51bafbe](https://github.com/smorinlabs/doxa-research/commit/51bafbe1fc78c4e8964405a2c08a620030a0540c))
+* add execution.submit_once to never resend a paid request ([d32a7e8](https://github.com/smorinlabs/doxa-research/commit/d32a7e86e749c2e8e47ea3e03a11c4295f281acf))
+
+
+### Bug Fixes
+
+* **ci:** use --locked on check recipes ([da2f81f](https://github.com/smorinlabs/doxa-research/commit/da2f81f214205ca720031f9222d657aa82424f8f))
+* keep the Gemini request timeout with submit_once ([83f6db5](https://github.com/smorinlabs/doxa-research/commit/83f6db5b758d5d3642605cd8348e69014aca18bb))
+* reject invalid submit_once before clarification ([01eb911](https://github.com/smorinlabs/doxa-research/commit/01eb9117ab4c09069ab1b25d4ff95b4f2d65e766))
+
+
+### Documentation
+
+* make the submit_once check detect old versions ([9d4276d](https://github.com/smorinlabs/doxa-research/commit/9d4276d30de8b64384ea537b71f44dd31d0d92bc))
+
 ## [3.3.1](https://github.com/smorinlabs/doxa-research/compare/v3.3.0...v3.3.1) (2026-11-24)
 
 
