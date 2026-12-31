@@ -1,6 +1,6 @@
 [project]
 name = "doxa-research"
-version = "3.3.1"
+version = "3.4.0"
 description = "AI-Powered Research Assistant — orchestrates parallel LLM providers for comprehensive research reports"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -29,7 +29,7 @@ classifiers = [
 ]
 dependencies = [
     "click>=8.3.3",
-    # All provider clients use HTTPX2, including google-genai from 3.0.
+    # First-party clients use HTTPX2. google-genai retains its own HTTPX client.
     "openai>=3.19.2,<4",
     "httpx2>=2.12.0,<3",
     "rich>=13.7",
@@ -41,8 +41,7 @@ dependencies = [
     "thothspinner>=1.2.6",
     # >=2.0.0: Google retired the legacy Interactions API schema, so 1.x now
     # fails every Deep Research call with HTTP 400 telling you to upgrade.
-    # >=3.0.0: the SDK moved from HTTPX to HTTPX2, and gemini.py matches its errors.
-    "google-genai>=3.0.0,<4",
+    "google-genai>=2.0.0",
     "pydantic>=2.12.5,<3",
 ]
 
@@ -70,7 +69,7 @@ dev = [
     "pexpect>=4.9.0",
     "pytest>=8.0",
     "pytest-xdist>=3.5",
-    "vcrpy>=10.0.0",
+    "vcrpy>=8.1.1",
 ]
 
 [tool.pytest.ini_options]
