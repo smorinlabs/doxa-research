@@ -415,7 +415,11 @@ class GeminiProvider(ResearchProvider):
             # When aiohttp is installed, google-genai prefers it and resends a
             # failed request once, with no option to disable that. Supplying an
             # HTTPX client keeps it on the transport that does not resend.
-            http_options["httpx_async_client"] = httpx.AsyncClient(follow_redirects=True)
+            # timeout=None matches google-genai's own client. HTTPX's default of
+            # 5 seconds would abandon a paid job that the provider accepted.
+            http_options["httpx_async_client"] = httpx.AsyncClient(
+                follow_redirects=True, timeout=None
+            )
         if http_options:
             client_kwargs["http_options"] = types.HttpOptions(**http_options)
         self.client = genai.Client(**client_kwargs)

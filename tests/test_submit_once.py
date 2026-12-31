@@ -253,6 +253,32 @@ def test_submit_once_covers_interactive_clarification(
     asyncio.run(_run())
 
 
+@pytest.mark.parametrize("timeout", [None, 120.0])
+@pytest.mark.parametrize("mode_config", [GEMINI_IMMEDIATE, GEMINI_BACKGROUND])
+def test_submit_once_keeps_the_gemini_request_timeout(
+    monkeypatch: pytest.MonkeyPatch, mode_config: dict[str, Any], timeout: float | None
+) -> None:
+    """A shorter timeout would abandon a paid job that the provider accepted."""
+    seen: list[Any] = []
+
+    async def send(self: httpx.AsyncClient, request: httpx.Request, **kwargs: Any) -> None:
+        seen.append(request.extensions["timeout"])
+        raise httpx.ReadTimeout("stub", request=request)
+
+    # Patch the class, not the provider's client, so its own timeout is tested.
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    provider = create_provider(
+        "gemini",
+        _config(True),
+        cli_api_key="placeholder",
+        timeout_override=timeout,
+        mode_config=mode_config,
+    )
+    with pytest.raises(DoxaError):
+        asyncio.run(_submit(provider))
+    assert seen == [dict.fromkeys(("connect", "read", "write", "pool"), timeout)]
+
+
 @pytest.mark.parametrize("value", ["true", "false", 0, 1])
 def test_clarification_rejects_non_boolean_values_before_sending(
     monkeypatch: pytest.MonkeyPatch, value: Any
