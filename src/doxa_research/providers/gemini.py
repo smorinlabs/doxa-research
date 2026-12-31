@@ -417,7 +417,7 @@ class GeminiProvider(ResearchProvider):
             # HTTPX client keeps it on the transport that does not resend.
             # timeout=None matches google-genai's own client. HTTPX's default of
             # 5 seconds would abandon a paid job that the provider accepted.
-            http_options["httpx_async_client"] = httpx.AsyncClient(
+            http_options["httpx_async_client"] = httpx.AsyncClient(  # nosec B113 — SDK default
                 follow_redirects=True, timeout=None
             )
         if http_options:
