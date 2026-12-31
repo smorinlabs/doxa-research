@@ -55,6 +55,16 @@ class ResearchProvider:
         self.api_key = api_key
         self.config = config or {}
 
+    @property
+    def submit_once(self) -> bool:
+        """True when `[execution].submit_once` forbids resending a create request.
+
+        `create_provider()` copies the setting into the provider config. Every
+        code path that sends a create request must honor it, including retries
+        inside the provider library. Status checks are not affected.
+        """
+        return bool(self.config.get("submit_once", False))
+
     async def submit(
         self, prompt: str, mode: str, system_prompt: str | None = None, verbose: bool = False
     ) -> str:

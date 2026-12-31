@@ -36,8 +36,10 @@ from doxa_research.errors import (
 from doxa_research.providers._helpers import (
     _extract_unsupported_param,
     _invalid_key_doxaerror,
+    create_client,
     debug_print_empty_response,
     render_sources_block,
+    submit_call,
 )
 from doxa_research.providers._status import _translate_provider_status
 from doxa_research.providers.base import Citation, ResearchProvider, StreamEvent
@@ -554,7 +556,8 @@ class PerplexityProvider(ResearchProvider):
         if self.config.get("kind") == "background":
             return await self._submit_async(prompt, mode, system_prompt, verbose)
         try:
-            response = await self._submit_with_retry(prompt, system_prompt)
+            submit = submit_call(self, self._submit_with_retry)
+            response = await submit(prompt, system_prompt)
         except ModeKindMismatchError:
             raise
         except (openai.APIError, Exception) as exc:
@@ -575,7 +578,7 @@ class PerplexityProvider(ResearchProvider):
     )
     async def _submit_with_retry(self, prompt: str, system_prompt: str | None) -> Any:
         params = self._build_request_params(prompt, system_prompt)
-        return await self.client.chat.completions.create(**params)
+        return await create_client(self, self.client).chat.completions.create(**params)
 
     def _build_agent_request_body(self, prompt: str, system_prompt: str | None) -> dict[str, Any]:
         """Translate supported legacy options into the flat Agent API request."""
@@ -766,7 +769,7 @@ class PerplexityProvider(ResearchProvider):
         params["stream"] = True
 
         try:
-            stream = await self.client.chat.completions.create(**params)
+            stream = await create_client(self, self.client).chat.completions.create(**params)
         except ModeKindMismatchError:
             raise
         except (openai.APIError, Exception) as exc:

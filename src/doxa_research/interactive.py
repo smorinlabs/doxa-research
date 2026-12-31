@@ -870,6 +870,8 @@ class InteractiveSession:
             """I don't want you to follow the above question and instructions; I want you to tell me the ways this is unclear, point out any ambiguities or anything you don't understand. Follow that by asking questions to help clarify the ambiguous points. Once there are no more unclear, ambiguous or not understood portions, help me draft a clear version of the question/instruction.""",
         )
         retry_attempts = clarify_config.get("retry_attempts", 3)
+        if self.config.data.get("execution", {}).get("submit_once", False):
+            retry_attempts = 1
         retry_delay = clarify_config.get("retry_delay", 2.0)
 
         self.clarification_session.last_failed_query = query

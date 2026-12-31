@@ -36,8 +36,10 @@ from doxa_research.models import ModelCache
 from doxa_research.providers._helpers import (
     _extract_unsupported_param,
     _invalid_key_doxaerror,
+    create_client,
     debug_print_empty_response,
     render_sources_block,
+    submit_call,
 )
 from doxa_research.providers._status import _translate_provider_status
 from doxa_research.providers.base import Citation, ResearchProvider
@@ -381,7 +383,8 @@ class OpenAIProvider(ResearchProvider):
         """
         self._validate_kind_for_model(mode)
         try:
-            return await self._submit_with_retry(prompt, mode, system_prompt, verbose)
+            submit = submit_call(self, self._submit_with_retry)
+            return await submit(prompt, mode, system_prompt, verbose)
         except ModeKindMismatchError:
             raise
         except (openai.APIError, Exception) as e:
@@ -509,7 +512,7 @@ class OpenAIProvider(ResearchProvider):
             request_params["max_tool_calls"] = max_tool_calls
 
         # Use Responses API
-        response = await self.client.responses.create(**request_params)
+        response = await create_client(self, self.client).responses.create(**request_params)
 
         # Store job information
         job_id = (
@@ -745,7 +748,8 @@ class OpenAIProvider(ResearchProvider):
             request_params["temperature"] = self._resolve_provider_config_value("temperature", 0.7)
 
         try:
-            async with self.client.responses.stream(**request_params) as stream:
+            client = create_client(self, self.client)
+            async with client.responses.stream(**request_params) as stream:
                 async for event in stream:
                     event_type = getattr(event, "type", None)
                     if event_type == "response.output_text.delta":

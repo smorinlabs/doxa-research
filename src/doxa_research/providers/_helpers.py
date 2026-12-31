@@ -8,6 +8,7 @@ copy-paste drift.
 
 from __future__ import annotations
 
+import functools
 import re
 import sys
 from collections.abc import Iterable
@@ -16,11 +17,31 @@ from typing import Any
 from rich.console import Console
 
 from doxa_research.errors import DoxaError
-from doxa_research.providers.base import Citation
+from doxa_research.providers.base import Citation, ResearchProvider
 from doxa_research.utils import md_link_title, md_link_url
 
 _UNSUPPORTED_PARAM_RE = re.compile(r"'(\w+)'")
 _DEBUG_INFO_LIMIT = 1000
+
+
+def submit_call(provider: ResearchProvider, retrying_submit: Any) -> Any:
+    """Return `retrying_submit`, or its undecorated body when `submit_once` is on.
+
+    `retrying_submit` is a bound method decorated with tenacity's `@retry`,
+    which keeps the original function in `__wrapped__`.
+    """
+    if not provider.submit_once:
+        return retrying_submit
+    return functools.partial(retrying_submit.__wrapped__, provider)
+
+
+def create_client(provider: ResearchProvider, client: Any) -> Any:
+    """Return the OpenAI SDK client to use for a create request.
+
+    With `submit_once` on, this is a copy whose built-in retries are disabled.
+    The original client, used for status checks, keeps its retries.
+    """
+    return client.with_options(max_retries=0) if provider.submit_once else client
 
 
 def _extract_unsupported_param(message: str) -> str | None:

@@ -69,6 +69,19 @@ connection only (never 4xx other than 429):
 
 Each provider needs a `_is_retryable_<provider>_exception(exc)` predicate.
 
+`[execution].submit_once` must reduce every create request to one attempt,
+including retries inside the provider library. Any new code path that creates a
+job must:
+
+- call its `@retry` method through `submit_call(self, self._x_with_retry)`;
+- take its OpenAI SDK client from `create_client(self, self.client)`;
+- be added to `PATHS` in `tests/test_submit_once.py`, which counts requests at
+  the transport. A mocked SDK method cannot see library retries.
+
+Do not use `HttpRetryOptions(attempts=...)` for Gemini Deep Research: in
+google-genai 2.22.0, 0 and 1 both still allow one resend on a 5xx. See
+`_interactions_without_retries` in `gemini.py`.
+
 ## Error mapping
 
 `_map_<provider>_error(exc, model, verbose=False) -> ThothError`. Covers
