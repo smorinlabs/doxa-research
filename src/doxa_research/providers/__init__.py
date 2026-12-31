@@ -103,6 +103,21 @@ def available_providers(
     return available
 
 
+def resolve_submit_once(config: ConfigManager) -> bool:
+    """Read `[execution].submit_once`, refusing anything but a TOML boolean.
+
+    Config validation only warns, so a quoted "true" or "false" would otherwise
+    decide silently whether a paid request may be sent twice.
+    """
+    value = config.data.get("execution", {}).get("submit_once", False)
+    if not isinstance(value, bool):
+        raise DoxaError(
+            f"Invalid execution.submit_once value: {value!r}",
+            "Set it to true or false, without quotes, in the [execution] section.",
+        )
+    return value
+
+
 def create_provider(
     provider_name: str,
     config: ConfigManager,
@@ -152,6 +167,7 @@ def create_provider(
             "or an explicit extension bag such as extra_body.",
         ) from exc
     provider_config = runtime_config.to_legacy_config()
+    provider_config["submit_once"] = resolve_submit_once(config)
     api_key = resolve_api_key(provider_name, cli_api_key, provider_config)
 
     # Apply background mode for deep research models. P18: resolution path
@@ -176,4 +192,5 @@ __all__ = [
     "available_providers",
     "create_provider",
     "resolve_api_key",
+    "resolve_submit_once",
 ]

@@ -355,6 +355,7 @@ def test_starter_keys_excludes_advanced_execution_fields() -> None:
         ("execution", "max_transient_errors"),
         ("execution", "prompt_max_bytes"),
         ("execution", "cancel_upstream_on_interrupt"),
+        ("execution", "submit_once"),
     }
     leaked = forbidden & keys
     assert not leaked, f"Advanced fields leaked into starter_keys(): {leaked}"

@@ -12,6 +12,7 @@ and the thinking-budget knob.
 from __future__ import annotations
 
 import asyncio
+import copy
 import importlib
 import re
 import time
@@ -39,6 +40,7 @@ from doxa_research.providers._helpers import (
     _invalid_key_doxaerror,
     debug_print_empty_response,
     render_sources_block,
+    submit_call,
 )
 from doxa_research.providers.base import Citation, ResearchProvider, StreamEvent
 
@@ -342,6 +344,30 @@ _GEMINI_RETRY_CLASSES: tuple[type[BaseException], ...] = (
 _GEMINI_STREAM_MAX_ATTEMPTS = 3
 
 
+def _interactions_without_retries(interactions: Any) -> Any:
+    """Copy the SDK's interactions resource with its own create retries disabled.
+
+    google-genai resends `interactions.create` up to three times on 408, 409,
+    429 and 5xx. `HttpRetryOptions(attempts=...)` cannot stop that: in 2.22.0,
+    0 and 1 both still allow one resend. The switch is therefore the resource's
+    internal retry config, and an SDK without it must not be used to submit.
+    The original resource is left alone so status checks keep their retries.
+    """
+    sdk_configuration = getattr(interactions, "sdk_configuration", None)
+    if not hasattr(sdk_configuration, "retry_config"):
+        raise ProviderError(
+            _PROVIDER_NAME_GEMINI,
+            "Cannot guarantee submit_once: Doxa cannot disable the Deep Research "
+            "retries of this google-genai version. Nothing was submitted. Install "
+            "google-genai 2.9.0 or a later 2.x version.",
+        )
+    once = copy.copy(interactions)
+    # copy.copy, not dataclasses.replace: the SDK keeps its hooks in __dict__.
+    once.sdk_configuration = copy.copy(sdk_configuration)
+    once.sdk_configuration.retry_config = None
+    return once
+
+
 def _gemini_stream_retry_delay(attempt: int) -> float:
     return float(min(4, 2 ** (attempt - 1)))
 
@@ -381,9 +407,21 @@ class GeminiProvider(ResearchProvider):
         from google.genai import types
 
         client_kwargs: dict[str, Any] = {"api_key": api_key}
+        http_options: dict[str, Any] = {}
         timeout = (self.config or {}).get("timeout")
         if timeout is not None:
-            client_kwargs["http_options"] = types.HttpOptions(timeout=int(float(timeout) * 1000))
+            http_options["timeout"] = int(float(timeout) * 1000)
+        if self.submit_once:
+            # When aiohttp is installed, google-genai prefers it and resends a
+            # failed request once, with no option to disable that. Supplying an
+            # HTTPX client keeps it on the transport that does not resend.
+            # timeout=None matches google-genai's own client. HTTPX's default of
+            # 5 seconds would abandon a paid job that the provider accepted.
+            http_options["httpx_async_client"] = httpx.AsyncClient(  # nosec B113 — SDK default
+                follow_redirects=True, timeout=None
+            )
+        if http_options:
+            client_kwargs["http_options"] = types.HttpOptions(**http_options)
         self.client = genai.Client(**client_kwargs)
 
     def is_implemented(self) -> bool:
@@ -522,8 +560,9 @@ class GeminiProvider(ResearchProvider):
         if config is not None:
             kwargs["config"] = config
 
+        max_attempts = 1 if self.submit_once else _GEMINI_STREAM_MAX_ATTEMPTS
         last_exc: Exception | None = None
-        for attempt in range(1, _GEMINI_STREAM_MAX_ATTEMPTS + 1):
+        for attempt in range(1, max_attempts + 1):
             emitted_any = False
             try:
                 async for event in self._stream_once(kwargs, seen_citation_urls=set()):
@@ -534,11 +573,7 @@ class GeminiProvider(ResearchProvider):
                 raise  # propagate unmapped (per error-mapper convention)
             except Exception as e:
                 last_exc = e
-                if (
-                    emitted_any
-                    or attempt >= _GEMINI_STREAM_MAX_ATTEMPTS
-                    or not _is_retryable_gemini_exception(e)
-                ):
+                if emitted_any or attempt >= max_attempts or not _is_retryable_gemini_exception(e):
                     raise _map_gemini_error(e, self.model, verbose=verbose) from e
                 await asyncio.sleep(_gemini_stream_retry_delay(attempt))
 
@@ -709,7 +744,8 @@ class GeminiProvider(ResearchProvider):
         self._validate_kind_for_model(mode)
 
         try:
-            response = await self._submit_with_retry(prompt, mode, system_prompt, verbose)
+            submit = submit_call(self, self._submit_with_retry)
+            response = await submit(prompt, mode, system_prompt, verbose)
         except ModeKindMismatchError:
             raise
         except Exception as e:
@@ -746,8 +782,9 @@ class GeminiProvider(ResearchProvider):
         """
         self._validate_kind_for_model(mode)
         try:
-            response = await self._deep_research_submit_with_retry(prompt)
-        except ModeKindMismatchError:
+            submit = submit_call(self, self._deep_research_submit_with_retry)
+            response = await submit(prompt)
+        except (ModeKindMismatchError, ProviderError):
             raise
         except Exception as e:
             raise _map_gemini_error(e, self.model, verbose=verbose) from e
@@ -774,7 +811,10 @@ class GeminiProvider(ResearchProvider):
         reraise=True,
     )
     async def _deep_research_submit_with_retry(self, prompt: str) -> Any:
-        return await self.client.aio.interactions.create(
+        interactions = self.client.aio.interactions
+        if self.submit_once:
+            interactions = _interactions_without_retries(interactions)
+        return await interactions.create(
             agent=self.model,
             input=prompt,
             background=True,

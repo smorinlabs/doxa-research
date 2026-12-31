@@ -179,6 +179,27 @@ The 9 background deep-research modes each map to the
 | `gemini_deep_research` | Exhaustive Gemini Deep Research. |
 | `gemini_comparison` | Comparison-table Gemini Deep Research. |
 
+## Retries and duplicate jobs
+
+A retry after an ambiguous timeout can start a second paid job. Set
+`[execution] submit_once = true` to send each create request at most once. See
+[Never resubmit a paid request](../README.md#never-resubmit-a-paid-request).
+
+Create requests sent when every attempt fails:
+
+| Path | Default, after a timeout or connection error | Default, after a 5xx | `submit_once` |
+|---|---|---|---|
+| OpenAI background and non-streaming | 9 | 3 | 1 |
+| OpenAI streaming | 3 | 3 | 1 |
+| Perplexity background (Agent API) | 1 | 1 | 1 |
+| Perplexity non-streaming | 9 | 3 | 1 |
+| Perplexity streaming | 3 | 3 | 1 |
+| Gemini Deep Research | 1 | 4 | 1 |
+| Gemini non-streaming and streaming | 3 | 3 | 1 |
+
+Gemini Deep Research with `submit_once` needs google-genai 2.9.0 or later. On an
+older version Doxa refuses to submit.
+
 ## See also
 
 - [README.md](../README.md) — start here

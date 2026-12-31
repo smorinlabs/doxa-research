@@ -554,6 +554,42 @@ Configuration file is stored at `~/.config/doxa/doxa.config.toml`. Key settings:
 - `parallel_providers`: Enable parallel provider execution
 - `combine_reports`: Generate combined reports from multiple providers
 - `execution.prompt_max_bytes`: Max bytes accepted from `--prompt-file` (file path or stdin). Files exceeding this are rejected before reading. Default: `1048576` (1 MiB).
+- `execution.submit_once`: Send each paid request at most once, with no automatic resubmission (default: `false`). See [Never resubmit a paid request](#never-resubmit-a-paid-request).
+
+### Never resubmit a paid request
+
+If a request times out after the provider accepted it, an automatic retry can
+start and bill a second job. By default Doxa and the provider libraries do
+retry. To send every create request at most once:
+
+```toml
+[execution]
+submit_once = true
+```
+
+- It covers background, immediate and streaming requests for OpenAI, Perplexity
+  and Gemini, plus the clarification request in interactive mode. It also
+  disables the retries inside the provider libraries.
+- Status checks still retry, because they do not create jobs.
+- A failed request is reported instead of resent. Check the provider's dashboard
+  before you run it again, because the first request may have been accepted.
+- The value must be `true` or `false` without quotes. Any other value stops the
+  run before anything is submitted.
+
+Confirm the setting for free. Use the same `--config` and `--profile` as the run
+in the second command:
+
+```bash
+doxa config get execution.submit_once --layer defaults &&
+  doxa config get execution.submit_once
+```
+
+It must print `false` and then `true`. The first command checks that this Doxa
+version supports the option. The second checks that your configuration turns it on.
+
+Do not rely on the second command alone. A version without the option ignores the
+setting and still retries, but it prints `true` because it echoes your file. The
+first command then prints `key not found` and exits 1.
 
 ### Configuration Profiles
 
@@ -727,7 +763,7 @@ doxa providers models -P openai   # list models live from the API
 - **Missing API Key**: Set via environment variable or config file
 
 ### Rate Limiting
-- Automatic retry with exponential backoff (up to 3 attempts)
+- Automatic retry with exponential backoff (up to 3 attempts), unless `execution.submit_once` is `true`
 - Check usage at https://platform.openai.com/usage
 
 ### Timeout Errors
@@ -736,7 +772,7 @@ doxa providers models -P openai   # list models live from the API
 - Try simpler prompt first
 
 ### Network Errors
-- Automatic connection retry
+- Automatic connection retry, unless `execution.submit_once` is `true`
 - Check API status at https://status.openai.com/
 
 ### Multi-Provider Failures

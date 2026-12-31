@@ -81,6 +81,7 @@ class ExecutionConfig(BaseModel):
     auto_input: bool = StarterField(True)
     prompt_max_bytes: int = Field(1024 * 1024)
     cancel_upstream_on_interrupt: bool = Field(True)
+    submit_once: bool = Field(False)  # advanced — NOT StarterField
 
 
 class OutputConfig(BaseModel):
