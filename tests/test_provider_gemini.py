@@ -393,24 +393,24 @@ def test_gemini_server_error_5xx_maps_to_provider_error() -> None:
 
 
 def test_gemini_httpx_timeout_maps_to_provider_error() -> None:
-    import httpx
+    import httpx2
 
     from doxa_research.errors import ProviderError
     from doxa_research.providers.gemini import _map_gemini_error
 
-    fake_exc = httpx.TimeoutException("Request timed out")
+    fake_exc = httpx2.TimeoutException("Request timed out")
     mapped = _map_gemini_error(fake_exc, "gemini-2.5-pro", verbose=False)
     assert isinstance(mapped, ProviderError)
     assert "timed out" in str(mapped).lower() or "timeout" in str(mapped).lower()
 
 
 def test_gemini_httpx_connect_error_maps_to_provider_error() -> None:
-    import httpx
+    import httpx2
 
     from doxa_research.errors import ProviderError
     from doxa_research.providers.gemini import _map_gemini_error
 
-    fake_exc = httpx.ConnectError("Connection refused")
+    fake_exc = httpx2.ConnectError("Connection refused")
     mapped = _map_gemini_error(fake_exc, "gemini-2.5-pro", verbose=False)
     assert isinstance(mapped, ProviderError)
 
@@ -431,7 +431,7 @@ def test_gemini_retry_classifier_retries_transient_raw_exceptions_and_429() -> N
     classifier must inspect the raw genai_errors.ClientError(code=429) — not
     the post-mapping DoxaError subclass.
     """
-    import httpx
+    import httpx2
     from google.genai import errors as genai_errors
 
     from doxa_research.providers.gemini import (
@@ -440,8 +440,8 @@ def test_gemini_retry_classifier_retries_transient_raw_exceptions_and_429() -> N
     )
 
     # Raw transient classes still listed for transport/server-side failures.
-    assert httpx.TimeoutException in _GEMINI_RETRY_CLASSES
-    assert httpx.ConnectError in _GEMINI_RETRY_CLASSES
+    assert httpx2.TimeoutException in _GEMINI_RETRY_CLASSES
+    assert httpx2.ConnectError in _GEMINI_RETRY_CLASSES
     assert genai_errors.ServerError in _GEMINI_RETRY_CLASSES
 
     # 429 is recognized at the predicate level on the raw SDK exception.
@@ -459,7 +459,7 @@ def test_gemini_retry_classifier_retries_transient_raw_exceptions_and_429() -> N
     assert _is_retryable_gemini_exception(bad_request) is False
 
     # Raw transient exceptions remain retryable via the predicate too.
-    assert _is_retryable_gemini_exception(httpx.TimeoutException("t")) is True
+    assert _is_retryable_gemini_exception(httpx2.TimeoutException("t")) is True
 
 
 def test_gemini_retry_classes_excludes_quota_error() -> None:
@@ -1026,12 +1026,12 @@ def test_gemini_get_result_empty_content_with_verbose_emits_debug(capsys) -> Non
 
 
 def test_gemini_submit_retry_decorator_retries_transient_errors() -> None:
-    """tenacity retry on httpx.TimeoutException — succeeds after 2 transient failures."""
+    """tenacity retry on httpx2.TimeoutException — succeeds after 2 transient failures."""
     import asyncio
     from types import SimpleNamespace
     from unittest.mock import patch
 
-    import httpx
+    import httpx2
 
     from doxa_research.providers.gemini import GeminiProvider
 
@@ -1049,7 +1049,7 @@ def test_gemini_submit_retry_decorator_retries_transient_errors() -> None:
     async def fake_generate_content(**kw):
         call_count["n"] += 1
         if call_count["n"] < 3:
-            raise httpx.TimeoutException("transient")
+            raise httpx2.TimeoutException("transient")
         return fake_response
 
     mock_client = SimpleNamespace()
@@ -1180,20 +1180,20 @@ class TestMapGeminiErrorInteractionsSpecific:
     """Task 2: _map_gemini_error catches the SDK's private Interactions exceptions."""
 
     def _make_interactions_request(self):  # type: ignore[return]
-        import httpx
+        import httpx2
 
-        return httpx.Request("POST", "https://ai.googleapis.com/v1/interactions")
+        return httpx2.Request("POST", "https://ai.googleapis.com/v1/interactions")
 
     def test_interactions_404_produces_interaction_expired_message(self):
         """interactions.get(bad-id) raises NotFoundError with status_code=404."""
-        import httpx
+        import httpx2
 
         NotFoundError = _sdk_interactions_errors().NotFoundError
 
         from doxa_research.providers.gemini import _map_gemini_error
 
         req = self._make_interactions_request()
-        resp = httpx.Response(404, content=b"", request=req)
+        resp = httpx2.Response(404, content=b"", request=req)
         exc = NotFoundError(
             "Interaction not found: interactions/does-not-exist-spike",
             response=resp,
@@ -1206,7 +1206,7 @@ class TestMapGeminiErrorInteractionsSpecific:
 
     def test_interactions_400_invalid_key_produces_api_key_error(self):
         """interactions.create with bad key raises BadRequestError with status_code=400."""
-        import httpx
+        import httpx2
 
         BadRequestError = _sdk_interactions_errors().BadRequestError
 
@@ -1214,7 +1214,7 @@ class TestMapGeminiErrorInteractionsSpecific:
         from doxa_research.providers.gemini import _map_gemini_error
 
         req = self._make_interactions_request()
-        resp = httpx.Response(400, content=b"", request=req)
+        resp = httpx2.Response(400, content=b"", request=req)
         exc = BadRequestError("API key not valid", response=resp, body=None)
         result = _map_gemini_error(exc, model="deep-research-preview-04-2026")
         assert isinstance(result, (APIKeyError, DoxaError))
@@ -1225,7 +1225,7 @@ class TestMapGeminiErrorInteractionsSpecific:
 
     def test_interactions_500_produces_provider_error(self):
         """interactions.{create,get,cancel} 5xx raises InternalServerError."""
-        import httpx
+        import httpx2
 
         InternalServerError = _sdk_interactions_errors().InternalServerError
 
@@ -1233,7 +1233,7 @@ class TestMapGeminiErrorInteractionsSpecific:
         from doxa_research.providers.gemini import _map_gemini_error
 
         req = self._make_interactions_request()
-        resp = httpx.Response(500, content=b"", request=req)
+        resp = httpx2.Response(500, content=b"", request=req)
         exc = InternalServerError(
             "Internal server error processing interaction",
             response=resp,
@@ -1245,30 +1245,30 @@ class TestMapGeminiErrorInteractionsSpecific:
 
     def test_interactions_429_produces_rate_limit_error(self):
         """interactions.* 429 maps to APIRateLimitError."""
-        import httpx
+        import httpx2
 
         RateLimitError = _sdk_interactions_errors().RateLimitError
 
         from doxa_research.errors import APIRateLimitError
         from doxa_research.providers.gemini import _map_gemini_error
 
-        req = httpx.Request("POST", "https://example.com")
-        resp = httpx.Response(429, request=req)
+        req = httpx2.Request("POST", "https://example.com")
+        resp = httpx2.Response(429, request=req)
         exc = RateLimitError("rate limited", response=resp, body=None)
         result = _map_gemini_error(exc, model="deep-research-preview-04-2026")
         assert isinstance(result, APIRateLimitError)
 
     def test_interactions_403_dr_tier_gives_pricing_hint(self):
         """403 with tier/paid wording AND a deep-research model surfaces pricing URL."""
-        import httpx
+        import httpx2
 
         PermissionDeniedError = _sdk_interactions_errors().PermissionDeniedError
 
         from doxa_research.errors import ProviderError
         from doxa_research.providers.gemini import _map_gemini_error
 
-        req = httpx.Request("POST", "https://example.com")
-        resp = httpx.Response(403, request=req)
+        req = httpx2.Request("POST", "https://example.com")
+        resp = httpx2.Response(403, request=req)
         exc = PermissionDeniedError("Deep Research requires paid tier", response=resp, body=None)
         result = _map_gemini_error(exc, model="deep-research-preview-04-2026")
         assert isinstance(result, ProviderError)
@@ -1276,14 +1276,14 @@ class TestMapGeminiErrorInteractionsSpecific:
 
     def test_interactions_403_non_dr_model_no_pricing_hint(self):
         """403 on a non-DR model gives a plain permission-denied (no pricing URL)."""
-        import httpx
+        import httpx2
 
         PermissionDeniedError = _sdk_interactions_errors().PermissionDeniedError
 
         from doxa_research.providers.gemini import _map_gemini_error
 
-        req = httpx.Request("POST", "https://example.com")
-        resp = httpx.Response(403, request=req)
+        req = httpx2.Request("POST", "https://example.com")
+        resp = httpx2.Response(403, request=req)
         exc = PermissionDeniedError("forbidden", response=resp, body=None)
         result = _map_gemini_error(exc, model="gemini-2.5-flash-lite")
         assert "permission denied" in str(result).lower()
@@ -1291,15 +1291,15 @@ class TestMapGeminiErrorInteractionsSpecific:
 
     def test_interactions_401_invalid_key_produces_api_key_error(self):
         """401 with key-related message routes via _invalid_key_doxaerror or APIKeyError."""
-        import httpx
+        import httpx2
 
         AuthenticationError = _sdk_interactions_errors().AuthenticationError
 
         from doxa_research.errors import APIKeyError, DoxaError
         from doxa_research.providers.gemini import _map_gemini_error
 
-        req = httpx.Request("POST", "https://example.com")
-        resp = httpx.Response(401, request=req)
+        req = httpx2.Request("POST", "https://example.com")
+        resp = httpx2.Response(401, request=req)
         exc = AuthenticationError("api key not valid", response=resp, body=None)
         result = _map_gemini_error(exc, model="deep-research-preview-04-2026")
         assert isinstance(result, (APIKeyError, DoxaError))
@@ -1308,15 +1308,15 @@ class TestMapGeminiErrorInteractionsSpecific:
 
     def test_interactions_401_generic_gives_api_key_error(self):
         """401 without key-phrase routes to APIKeyError."""
-        import httpx
+        import httpx2
 
         AuthenticationError = _sdk_interactions_errors().AuthenticationError
 
         from doxa_research.errors import APIKeyError
         from doxa_research.providers.gemini import _map_gemini_error
 
-        req = httpx.Request("POST", "https://example.com")
-        resp = httpx.Response(401, request=req)
+        req = httpx2.Request("POST", "https://example.com")
+        resp = httpx2.Response(401, request=req)
         exc = AuthenticationError("unauthorized", response=resp, body=None)
         result = _map_gemini_error(exc, model="deep-research-preview-04-2026")
         assert isinstance(result, APIKeyError)
@@ -1818,7 +1818,7 @@ class TestGeminiReconnect:
         async def _run():
             from unittest.mock import AsyncMock, MagicMock
 
-            import httpx
+            import httpx2
 
             NotFoundError = _sdk_interactions_errors().NotFoundError
 
@@ -1828,8 +1828,8 @@ class TestGeminiReconnect:
             provider = GeminiProvider(
                 api_key="dummy", config={"model": "deep-research-preview-04-2026"}
             )
-            req = httpx.Request("GET", "https://example.com")
-            resp = httpx.Response(404, request=req)
+            req = httpx2.Request("GET", "https://example.com")
+            resp = httpx2.Response(404, request=req)
             exc = NotFoundError("Interaction not found", response=resp, body=None)
             fake_get = AsyncMock(side_effect=exc)
             provider.client = MagicMock()
@@ -1907,7 +1907,7 @@ class TestGeminiCancel:
         async def _run():
             from unittest.mock import AsyncMock, MagicMock
 
-            import httpx
+            import httpx2
 
             InternalServerError = _sdk_interactions_errors().InternalServerError
 
@@ -1920,8 +1920,8 @@ class TestGeminiCancel:
                 "kind": "deep_research",
                 "interaction_id": "interactions/abc",
             }
-            req = httpx.Request("POST", "https://example.com")
-            resp = httpx.Response(500, request=req)
+            req = httpx2.Request("POST", "https://example.com")
+            resp = httpx2.Response(500, request=req)
             exc = InternalServerError("cancel failed server-side", response=resp, body=None)
             fake_cancel = AsyncMock(side_effect=exc)
             provider.client = MagicMock()
@@ -1957,7 +1957,7 @@ class TestGeminiCancel:
         async def _run():
             from unittest.mock import AsyncMock, MagicMock
 
-            import httpx
+            import httpx2
 
             NotFoundError = _sdk_interactions_errors().NotFoundError
 
@@ -1966,8 +1966,8 @@ class TestGeminiCancel:
             provider = GeminiProvider(
                 api_key="dummy", config={"model": "deep-research-preview-04-2026"}
             )
-            req = httpx.Request("POST", "https://example.com")
-            resp = httpx.Response(404, request=req)
+            req = httpx2.Request("POST", "https://example.com")
+            resp = httpx2.Response(404, request=req)
             exc = NotFoundError("interaction not found", response=resp, body=None)
             fake_cancel = AsyncMock(side_effect=exc)
             provider.client = MagicMock()

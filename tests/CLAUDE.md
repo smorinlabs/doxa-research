@@ -51,15 +51,15 @@ google-genai 2.0),
 the signature is:
 
 ```python
-ExceptionClass(message: str, *, response: httpx.Response, body: object | None)
+ExceptionClass(message: str, *, response: httpx2.Response, body: object | None)
 # NOT (status_code=..., message=...)
 ```
 
-Build a real `httpx.Request + Response` pair in test fixtures:
+Build a real `httpx2.Request + Response` pair in test fixtures:
 
 ```python
-req = httpx.Request("POST", "https://example.com")
-resp = httpx.Response(404, request=req)
+req = httpx2.Request("POST", "https://example.com")
+resp = httpx2.Response(404, request=req)
 exc = NotFoundError("Interaction not found", response=resp, body=None)
 ```
 

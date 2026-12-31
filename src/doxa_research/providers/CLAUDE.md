@@ -78,15 +78,15 @@ job must:
 - be added to `PATHS` in `tests/test_submit_once.py`, which counts requests at
   the transport. A mocked SDK method cannot see library retries.
 
-Do not use `HttpRetryOptions(attempts=...)` for Gemini Deep Research: in
-google-genai 2.22.0, 0 and 1 both still allow one resend on a 5xx. See
+Do not rely on `HttpRetryOptions(attempts=...)` for Gemini Deep Research: in
+google-genai 2.22.0, 0 and 1 both still allowed one resend on a 5xx. 3.12.0
+honors them, but Doxa clears the retry config directly, which works in both. See
 `_interactions_without_retries` in `gemini.py`.
 
 ## Error mapping
 
 `_map_<provider>_error(exc, model, verbose=False) -> ThothError`. Covers
-401/403/404/429/400/5xx and HTTPX2 network errors for first-party clients.
-Gemini retains HTTPX network errors at the Google SDK boundary. Each branch returns a
+401/403/404/429/400/5xx and HTTPX2 network errors. Each branch returns a
 ThothError subclass with an actionable message. Mirror the 12-branch
 shape of `_map_openai_error` (in `openai.py`).
 
@@ -194,7 +194,7 @@ non-obvious quirks.
 
 | Topic | Notes |
 |---|---|
-| **SDK package** | `google-genai>=2.0.0` (2.x required: Google retired the legacy Interactions schema, so 1.x fails every Deep Research call at create time). Auth-key URL: `https://aistudio.google.com/app/apikey`. Tier: paid Tier 1+ required for Deep Research. |
+| **SDK package** | `google-genai>=3.0.0,<4` (3.x required: the SDK moved from HTTPX to HTTPX2, and `gemini.py` matches HTTPX2 errors). Auth-key URL: `https://aistudio.google.com/app/apikey`. Tier: paid Tier 1+ required for Deep Research. |
 | **Immediate path** | `client.aio.models.generate_content[_stream](model=..., contents=..., config=...)`. P24's territory. |
 | **Background path (Deep Research)** | `client.aio.interactions.create(agent=..., input=..., background=True, store=True)`. P28's territory. ASYNC-ONLY surface (no sync equivalent). |
 | **Hybrid class** | `GeminiProvider` routes between immediate and DR based on `is_background_model(self.model)`. See "Hybrid routing" section above. |
@@ -202,7 +202,7 @@ non-obvious quirks.
 ### Deep Research exception hierarchy (PRIVATE MODULE)
 
 DR exceptions live in a **private** SDK module whose path moved in
-google-genai 2.0: 1.x used `google.genai._interactions`, 2.x uses
+google-genai 2.0: 1.x used `google.genai._interactions`, 2.x and 3.x use
 `google.genai._gaos.lib.compat_errors`. `gemini.py` resolves it newest-first
 and `_is_interactions_error()` keeps a duck-type fallback, so a further move
 degrades classification instead of breaking the import:
@@ -221,7 +221,7 @@ GeminiNextGenAPIClientError  <-  Exception   (NOT inherited from google.genai.er
 
 **Important**:
 - `exc.status_code` is the int. `exc.code` is ALWAYS `None` for these.
-- Constructor is `(message: str, *, response: httpx.Response, body: object | None)`. NOT `(status_code=..., message=...)`. This response belongs to google-genai's retained HTTPX transport.
+- Constructor is `(message: str, *, response: httpx2.Response, body: object | None)`. NOT `(status_code=..., message=...)`.
 - The hierarchy does NOT inherit from `google.genai.errors.APIError`. Catch
   via the `_is_interactions_error(exc)` predicate in `gemini.py`, NOT
   `isinstance(exc, genai_errors.APIError)`.
@@ -278,4 +278,4 @@ Synthetic provider for tests. No special conventions. Useful for
 exercising the polling loop / checkpoint state machine without API
 spend.
 
-First-party OpenAI, Perplexity and Gemini redirect clients use HTTPX2. Gemini keeps HTTPX exception matching because google-genai owns that older transport. Perplexity async research continues to use the raw HTTPX2 client, not a Perplexity SDK.
+All provider clients use HTTPX2, including google-genai from 3.0. Perplexity async research continues to use the raw HTTPX2 client, not a Perplexity SDK.

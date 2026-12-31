@@ -14,7 +14,6 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import anyio
-import httpx
 import httpx2
 import pytest
 from click.testing import CliRunner
@@ -56,7 +55,7 @@ PATHS = [
     pytest.param("perplexity", PERPLEXITY_BACKGROUND, _submit, (1, 1), id="perplexity-background"),
     pytest.param("gemini", GEMINI_IMMEDIATE, _submit, (3, 3), id="gemini-submit"),
     pytest.param("gemini", GEMINI_IMMEDIATE, _stream, (3, 3), id="gemini-stream"),
-    pytest.param("gemini", GEMINI_BACKGROUND, _submit, (1, 4), id="gemini-background"),
+    pytest.param("gemini", GEMINI_BACKGROUND, _submit, (1, 5), id="gemini-background"),
 ]
 
 
@@ -79,8 +78,8 @@ def _provider(
         name, _config(submit_once), cli_api_key="placeholder", mode_config=mode
     )
     if name == "gemini":
-        stub = httpx.AsyncClient(
-            transport=httpx.MockTransport(lambda request: respond(httpx, request))
+        stub = httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda request: respond(httpx2, request))
         )
         api_client = provider.client._api_client
         api_client._async_httpx_client = stub
@@ -168,7 +167,7 @@ def test_submit_once_does_not_change_the_request(name: str, mode: dict[str, Any]
 
 @pytest.mark.parametrize(
     ("name", "mode", "polls"),
-    [("openai", OPENAI_BACKGROUND, 3), ("gemini", GEMINI_BACKGROUND, 4)],
+    [("openai", OPENAI_BACKGROUND, 3), ("gemini", GEMINI_BACKGROUND, 5)],
 )
 def test_submit_once_leaves_status_check_retries_alone(
     name: str, mode: dict[str, Any], polls: int
@@ -263,12 +262,12 @@ def test_submit_once_keeps_the_gemini_request_timeout(
     """A shorter timeout would abandon a paid job that the provider accepted."""
     seen: list[Any] = []
 
-    async def send(self: httpx.AsyncClient, request: httpx.Request, **kwargs: Any) -> None:
+    async def send(self: httpx2.AsyncClient, request: httpx2.Request, **kwargs: Any) -> None:
         seen.append(request.extensions["timeout"])
-        raise httpx.ReadTimeout("stub", request=request)
+        raise httpx2.ReadTimeout("stub", request=request)
 
     # Patch the class, not the provider's client, so its own timeout is tested.
-    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
     provider = create_provider(
         "gemini",
         _config(True),
