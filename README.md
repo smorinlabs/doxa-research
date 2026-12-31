@@ -576,14 +576,20 @@ submit_once = true
 - The value must be `true` or `false` without quotes. Any other value stops the
   run before anything is submitted.
 
-Confirm the setting for free, with the same `--config` and `--profile` you use
-for the run:
+Confirm the setting for free. Use the same `--config` and `--profile` as the run
+in the second command:
 
 ```bash
-doxa config get execution.submit_once   # prints: true
+doxa config get execution.submit_once --layer defaults &&
+  doxa config get execution.submit_once
 ```
 
-A Doxa version without this option prints `key not found` and exits 1.
+It must print `false` and then `true`. The first command checks that this Doxa
+version supports the option. The second checks that your configuration turns it on.
+
+Do not rely on the second command alone. A version without the option ignores the
+setting and still retries, but it prints `true` because it echoes your file. The
+first command then prints `key not found` and exits 1.
 
 ### Configuration Profiles
 

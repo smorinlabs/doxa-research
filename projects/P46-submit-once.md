@@ -13,7 +13,10 @@ A retry after an ambiguous timeout can start and bill a second job.
 - `[execution] submit_once`, a boolean, default `false`. Default behavior is unchanged.
 - Covers every create path of every provider, including retries inside the
   OpenAI and google-genai libraries, and the interactive clarification request.
-- `doxa config get execution.submit_once` is the free check.
+- The free check is `doxa config get execution.submit_once --layer defaults`, which
+  fails on a version without the option, followed by the same command without
+  `--layer`. The second command alone is not enough: an older version echoes an
+  unsupported `submit_once = true` from the user's file.
 
 **Design decisions**
 - A config key only. Profiles and `--config` cover one-off use, so there is no

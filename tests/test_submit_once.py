@@ -17,7 +17,9 @@ import anyio
 import httpx
 import httpx2
 import pytest
+from click.testing import CliRunner
 
+from doxa_research.cli import cli
 from doxa_research.config import ConfigManager
 from doxa_research.errors import DoxaError, ProviderError
 from doxa_research.interactive import ClarificationSession, InteractiveSession
@@ -311,3 +313,12 @@ def test_submit_once_is_off_by_default_and_readable_from_config(
     manager.load_all_layers()
     assert manager.get("execution.submit_once") is True
     assert not manager.validation_reports["user"].warnings
+
+
+def test_defaults_layer_shows_that_this_version_supports_submit_once() -> None:
+    """The documented check: older versions echo the user's file but lack this default."""
+    result = CliRunner().invoke(
+        cli, ["config", "get", "execution.submit_once", "--layer", "defaults"]
+    )
+    assert result.exit_code == 0
+    assert result.output.strip() == "false"
