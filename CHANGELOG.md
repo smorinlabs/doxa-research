@@ -2,6 +2,14 @@
 
 All notable changes to Doxa Research are documented here.
 
+## [3.4.1](https://github.com/smorinlabs/doxa-research/compare/v3.4.0...v3.4.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* restore the google-genai 3 requirement ([546ce1b](https://github.com/smorinlabs/doxa-research/commit/546ce1bbb6e1a6a140e9a64137e4a066e4b0a406))
+* restore the google-genai 3 requirement ([99e72a4](https://github.com/smorinlabs/doxa-research/commit/99e72a4630c3ca67cf0724bc5595787a8a37d515))
+
 ## [3.4.0](https://github.com/smorinlabs/doxa-research/compare/v3.3.1...v3.4.0) (2026-12-31)
 
 
