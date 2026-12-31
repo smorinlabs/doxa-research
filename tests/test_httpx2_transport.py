@@ -1,4 +1,4 @@
-"""Behavior contracts for first-party HTTPX2 clients and retained Google HTTPX errors."""
+"""Behavior contracts for HTTPX2 provider clients and their network errors."""
 
 from __future__ import annotations
 
@@ -8,13 +8,17 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
-import httpx
 import httpx2
 import openai
 import pytest
 
-from doxa_research.errors import ProviderError
-from doxa_research.providers.gemini import _follow_dr_redirect, _map_gemini_error
+from doxa_research.errors import DoxaError, ProviderError
+from doxa_research.providers import create_provider
+from doxa_research.providers.gemini import (
+    GeminiProvider,
+    _follow_dr_redirect,
+    _map_gemini_error,
+)
 from doxa_research.providers.openai import OpenAIProvider
 from doxa_research.providers.perplexity import PerplexityProvider
 
@@ -35,6 +39,40 @@ def test_provider_timeouts_and_raw_perplexity_client_use_httpx2() -> None:
             await pp._async_http.aclose()
 
     asyncio.run(exercise())
+
+
+def test_gemini_sdk_uses_httpx2_by_default() -> None:
+    """gemini.py matches HTTPX2 errors, so the SDK's own client must raise them."""
+    provider: Any = GeminiProvider("placeholder", {})
+    assert isinstance(provider.client._api_client._async_httpx_client, httpx2.AsyncClient)
+
+
+@pytest.mark.parametrize("submit_once", [False, True])
+@pytest.mark.parametrize("model", ["gemini-2.5-flash-lite", "deep-research-preview-04-2026"])
+def test_gemini_calls_the_v1beta_api(
+    model: str, submit_once: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """google-genai 3 defaults to v1, but Google documents Deep Research on v1beta."""
+    urls: list[str] = []
+
+    async def send(self: Any, request: httpx2.Request, **kwargs: Any) -> httpx2.Response:
+        urls.append(str(request.url))
+        return httpx2.Response(400, json={"error": {"message": "stub"}}, request=request)
+
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+    kind = "background" if "deep-research" in model else "immediate"
+    provider = create_provider(
+        "gemini",
+        cast(
+            Any, SimpleNamespace(data={"execution": {"submit_once": submit_once}, "providers": {}})
+        ),
+        cli_api_key="placeholder",
+        mode_config={"kind": kind, "model": model},
+    )
+    with pytest.raises(DoxaError):
+        asyncio.run(provider.submit("prompt", "mode"))
+    assert len(urls) == 1
+    assert urls[0].startswith("https://generativelanguage.googleapis.com/v1beta/")
 
 
 def test_openai_sdk_sends_and_parses_httpx2_wire_response() -> None:
@@ -114,8 +152,8 @@ def test_gemini_redirect_uses_httpx2_and_preserves_borrowed_client(failure: bool
 
 
 def test_gemini_keeps_google_sdk_httpx_error_translation() -> None:
-    timeout = _map_gemini_error(httpx.TimeoutException("timeout"), model=None)
-    connection = _map_gemini_error(httpx.ConnectError("offline"), model=None)
+    timeout = _map_gemini_error(httpx2.TimeoutException("timeout"), model=None)
+    connection = _map_gemini_error(httpx2.ConnectError("offline"), model=None)
     assert isinstance(timeout, ProviderError)
     assert "timed out" in timeout.message.lower()
     assert isinstance(connection, ProviderError)

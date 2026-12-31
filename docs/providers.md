@@ -194,11 +194,8 @@ Create requests sent when every attempt fails:
 | Perplexity background (Agent API) | 1 | 1 | 1 |
 | Perplexity non-streaming | 9 | 3 | 1 |
 | Perplexity streaming | 3 | 3 | 1 |
-| Gemini Deep Research | 1 | 4 | 1 |
+| Gemini Deep Research | 1 | 5 | 1 |
 | Gemini non-streaming and streaming | 3 | 3 | 1 |
-
-Gemini Deep Research with `submit_once` needs google-genai 2.9.0 or later. On an
-older version Doxa refuses to submit.
 
 ## See also
 

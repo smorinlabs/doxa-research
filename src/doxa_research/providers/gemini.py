@@ -4,7 +4,7 @@ Mirrors the P23 Perplexity provider pattern: built-in modes with a
 [modes.X.gemini] namespace, side-channel stream events for reasoning and
 citation, error mapper with _map_gemini_error, tenacity retry on submit.
 
-Uses the official google-genai SDK (>=1.74.0), NOT Gemini's OpenAI-compat
+Uses the official google-genai SDK (>=3.0.0), NOT Gemini's OpenAI-compat
 endpoint, because the compat layer omits grounding metadata, thought parts,
 and the thinking-budget knob.
 """
@@ -21,7 +21,6 @@ from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import urlparse
 
-import httpx
 import httpx2
 from google.genai import errors as genai_errors
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
@@ -46,7 +45,7 @@ from doxa_research.providers.base import Citation, ResearchProvider, StreamEvent
 
 # DR-specific exceptions live in a PRIVATE SDK module that does NOT inherit
 # from google.genai.errors.APIError. Its path moved in google-genai 2.0:
-# 1.x exposed google.genai._interactions, 2.x exposes
+# 1.x exposed google.genai._interactions, 2.x and 3.x expose
 # google.genai._gaos.lib.compat_errors. Resolve newest-first so we fail loudly
 # today, and degrade gracefully if it moves again — _is_interactions_error()
 # keeps a duck-type fallback for exactly that case.
@@ -175,11 +174,11 @@ def _is_gemini_quota_exhaustion(message: str, details: list[dict[str, Any]] | No
 
 
 def _map_gemini_error(exc: Exception, model: str | None, verbose: bool = False) -> DoxaError:
-    """Translate google-genai SDK and httpx exceptions into DoxaError subclasses.
+    """Translate google-genai SDK and httpx2 exceptions into DoxaError subclasses.
 
     Mirrors _map_openai_error / _map_perplexity_error's shape.
     Note: ModeKindMismatchError is propagated unmapped by the caller (provider's
-    submit/stream methods); this function only handles SDK + httpx exceptions.
+    submit/stream methods); this function only handles SDK + httpx2 exceptions.
     """
     # NEW: DR (Interactions API) exceptions are a separate hierarchy.
     if _is_interactions_error(exc):
@@ -244,7 +243,7 @@ def _map_gemini_error(exc: Exception, model: str | None, verbose: bool = False) 
             f"Gemini interactions API error ({status_code}): {message}",
         )
 
-    # Existing branches follow unchanged: ClientError, ServerError, httpx.*, APIError
+    # Existing branches follow unchanged: ClientError, ServerError, httpx2.*, APIError
     if isinstance(exc, genai_errors.ClientError):
         # ClientError stores response_json under .details (full body) and pre-extracts
         # .code / .status / .message. We dig into .details for the structured
@@ -312,13 +311,13 @@ def _map_gemini_error(exc: Exception, model: str | None, verbose: bool = False) 
             f"Gemini server error ({code}). Retry shortly.",
         )
 
-    if isinstance(exc, httpx.TimeoutException):
+    if isinstance(exc, httpx2.TimeoutException):
         return ProviderError(
             _PROVIDER_NAME_GEMINI,
             "Request timed out. Try again, or raise --timeout.",
         )
 
-    if isinstance(exc, (httpx.ConnectError, httpx.RemoteProtocolError, httpx.RequestError)):
+    if isinstance(exc, (httpx2.ConnectError, httpx2.RemoteProtocolError, httpx2.RequestError)):
         return ProviderError(
             _PROVIDER_NAME_GEMINI,
             "Network connection error reaching the Gemini API.",
@@ -335,9 +334,9 @@ def _map_gemini_error(exc: Exception, model: str | None, verbose: bool = False) 
 # genai_errors.ClientError(code=429) — handled by the predicate below since
 # we don't want to retry every 4xx, only 429.
 _GEMINI_RETRY_CLASSES: tuple[type[BaseException], ...] = (
-    httpx.TimeoutException,
-    httpx.ConnectError,
-    httpx.RemoteProtocolError,
+    httpx2.TimeoutException,
+    httpx2.ConnectError,
+    httpx2.RemoteProtocolError,
     genai_errors.ServerError,
 )
 
@@ -347,10 +346,10 @@ _GEMINI_STREAM_MAX_ATTEMPTS = 3
 def _interactions_without_retries(interactions: Any) -> Any:
     """Copy the SDK's interactions resource with its own create retries disabled.
 
-    google-genai resends `interactions.create` up to three times on 408, 409,
-    429 and 5xx. `HttpRetryOptions(attempts=...)` cannot stop that: in 2.22.0,
-    0 and 1 both still allow one resend. The switch is therefore the resource's
-    internal retry config, and an SDK without it must not be used to submit.
+    google-genai resends `interactions.create` up to four times on 408, 409,
+    429 and 5xx. `HttpRetryOptions(attempts=...)` has not been reliable:
+    in 2.22.0, 0 and 1 both still allowed one resend. The switch is therefore the
+    resource's internal retry config, and an SDK without it must not be used to submit.
     The original resource is left alone so status checks keep their retries.
     """
     sdk_configuration = getattr(interactions, "sdk_configuration", None)
@@ -358,8 +357,8 @@ def _interactions_without_retries(interactions: Any) -> Any:
         raise ProviderError(
             _PROVIDER_NAME_GEMINI,
             "Cannot guarantee submit_once: Doxa cannot disable the Deep Research "
-            "retries of this google-genai version. Nothing was submitted. Install "
-            "google-genai 2.9.0 or a later 2.x version.",
+            "retries of this google-genai version. Nothing was submitted. Reinstall "
+            "Doxa to get a supported version.",
         )
     once = copy.copy(interactions)
     # copy.copy, not dataclasses.replace: the SDK keeps its hooks in __dict__.
@@ -407,7 +406,9 @@ class GeminiProvider(ResearchProvider):
         from google.genai import types
 
         client_kwargs: dict[str, Any] = {"api_key": api_key}
-        http_options: dict[str, Any] = {}
+        # google-genai 3 defaults to v1. Google documents Deep Research on v1beta,
+        # and v1 lacks some preview models and the `-latest` aliases.
+        http_options: dict[str, Any] = {"api_version": "v1beta"}
         timeout = (self.config or {}).get("timeout")
         if timeout is not None:
             http_options["timeout"] = int(float(timeout) * 1000)
@@ -417,11 +418,10 @@ class GeminiProvider(ResearchProvider):
             # HTTPX client keeps it on the transport that does not resend.
             # timeout=None matches google-genai's own client. HTTPX's default of
             # 5 seconds would abandon a paid job that the provider accepted.
-            http_options["httpx_async_client"] = httpx.AsyncClient(  # nosec B113 — SDK default
+            http_options["httpx_async_client"] = httpx2.AsyncClient(  # nosec B113 — SDK default
                 follow_redirects=True, timeout=None
             )
-        if http_options:
-            client_kwargs["http_options"] = types.HttpOptions(**http_options)
+        client_kwargs["http_options"] = types.HttpOptions(**http_options)
         self.client = genai.Client(**client_kwargs)
 
     def is_implemented(self) -> bool:
