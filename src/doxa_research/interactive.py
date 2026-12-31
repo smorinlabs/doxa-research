@@ -27,6 +27,7 @@ from tenacity import (
 from doxa_research.commands import show_status
 from doxa_research.config import BUILTIN_MODES, ConfigManager, get_config
 from doxa_research.models import InputMode, InteractiveInitialSettings
+from doxa_research.providers import resolve_submit_once
 from doxa_research.run import run_research
 
 if TYPE_CHECKING:
@@ -870,7 +871,7 @@ class InteractiveSession:
             """I don't want you to follow the above question and instructions; I want you to tell me the ways this is unclear, point out any ambiguities or anything you don't understand. Follow that by asking questions to help clarify the ambiguous points. Once there are no more unclear, ambiguous or not understood portions, help me draft a clear version of the question/instruction.""",
         )
         retry_attempts = clarify_config.get("retry_attempts", 3)
-        if self.config.data.get("execution", {}).get("submit_once", False):
+        if resolve_submit_once(self.config):
             retry_attempts = 1
         retry_delay = clarify_config.get("retry_delay", 2.0)
 

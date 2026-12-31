@@ -11,7 +11,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import anyio
 import httpx
@@ -251,6 +251,23 @@ def test_submit_once_covers_interactive_clarification(
         assert len(sent) == expected
 
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize("value", ["true", "false", 0, 1])
+def test_clarification_rejects_non_boolean_values_before_sending(
+    monkeypatch: pytest.MonkeyPatch, value: Any
+) -> None:
+    sdk = MagicMock()
+    monkeypatch.setattr("doxa_research.interactive.AsyncOpenAI", sdk)
+    app = cast(Any, object.__new__(InteractiveSession))
+    app.config = _config(value)
+    app.cli_api_keys = {"openai": "placeholder"}
+    app.clarification_session = ClarificationSession()
+    app._log_retry_attempt = lambda retry_state: None
+
+    with pytest.raises(DoxaError, match="submit_once"):
+        asyncio.run(app._get_clarification_suggestions("query"))
+    sdk.assert_not_called()
 
 
 def test_submit_once_is_off_by_default_and_readable_from_config(
